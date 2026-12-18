@@ -33,11 +33,13 @@ public class PluginExtensionLoaderUtils {
         if (log.isDebugEnabled()) {
             log.debug("Trying to lookup extensions from {}", classLoader);
         }
+        URLClassLoader ephemeralClassLoader = null;
         if (classLoader instanceof URLClassLoader urlClassLoader) {
             var urls = urlClassLoader.getURLs();
             // The parent class loader must be null here because we don't want to
             // get any resources from parent class loader.
-            classLoader = new URLClassLoader(urls, null);
+            ephemeralClassLoader = new URLClassLoader(urls, null);
+            classLoader = ephemeralClassLoader;
         }
         var resolver = new PathMatchingResourcePatternResolver(classLoader);
         try {
@@ -53,6 +55,16 @@ public class PluginExtensionLoaderUtils {
                 Failed to get extension resources while resolving plugin setting \
                 in class loader %s.\
                 """, classLoader), e);
+        } finally {
+            // Close the temporary class loader created above; the returned
+            // resources are URL-backed and reopen independently of it.
+            if (ephemeralClassLoader != null) {
+                try {
+                    ephemeralClassLoader.close();
+                } catch (IOException e) {
+                    log.warn("Failed to close temporary class loader", e);
+                }
+            }
         }
         return new Resource[] {};
     }
